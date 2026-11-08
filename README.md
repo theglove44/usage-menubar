@@ -34,7 +34,11 @@ controls display only. All providers can be disabled without losing Settings.
 Click a provider's **quota rows** for per-model token totals and estimated
 API-equivalent cost in USD. Choose **Today**, **7 days** or **30 days**; use the
 refresh button to reread local usage. Input, cached reads, cache writes and output
-are shown separately. These are local records from this Mac, not account-wide
+are shown separately. Switch between **Models**, **Projects** and **Sessions**
+to find which recorded work used the most tokens or estimated cost. Project and
+session rows are ranked by cost and expand to show their models. All views use
+the same deduplicated totals; unknown prices remain clearly labelled. These are
+local records from this Mac, not account-wide
 billing totals. Prices use a bundled standard short-context rate table checked
 on **5 September 2026**. Unpriced models show **Price unavailable** and remain in
 token totals. The cost subtotal explicitly identifies partial pricing.
@@ -46,8 +50,11 @@ and coverage limits.
 
 Polls Anthropic's authenticated usage endpoint every five minutes for account-wide
 Claude usage (claude.ai plus Claude Code), using Claude Code's existing OAuth
-credentials from macOS Keychain. Background reads disable both macOS Keychain
-interaction and biometric interaction. Missing or expired credentials keep the
+credentials from macOS Keychain. Direct background reads disable both macOS Keychain
+interaction and biometric interaction. If Claude Code restricts the item to Apple
+tools, the app can use `/usr/bin/security` after checking that the keychain is
+unlocked, the application access list is unrestricted and no password is required.
+Missing or expired credentials keep the
 local fallback visible and offer an explicit sign-in action. The app can reread
 credentials renewed by Claude Code, but never launches the CLI in the background.
 Legacy file-based credentials remain supported. Local snapshots are still checked every
@@ -113,8 +120,12 @@ claude auth status
 `auth status` must report `"loggedIn": true`. Usage Menu Bar reads Claude
 Code's OAuth credential from macOS Keychain and checks account usage every five
 minutes. Claude Code owns OAuth renewal and Keychain writes. Background
-refreshes never open a Keychain password dialog; if silent access is unavailable,
-the app keeps using the latest local snapshot.
+refreshes disable interaction for direct reads. The Apple helper is only launched
+when its access checks pass and has a two-second timeout. If access is unavailable,
+the app keeps using the latest local snapshot. No access rules are changed, and
+credentials pass through an anonymous pipe without being saved or logged.
+Keychain permissions or lock state changing between the check and the helper read
+could still cause macOS to request confirmation; the timeout bounds the helper wait.
 
 If the saved access token is expired or silent Keychain access is denied,
 the app cannot obtain fresh account usage by itself. The app keeps the latest snapshot and shows **Sign in to Claude**;

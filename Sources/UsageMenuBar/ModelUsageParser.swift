@@ -7,6 +7,7 @@ struct ModelUsageParser {
     let provider: MenuBarProvider
     var sessionID: String
     var model = "Unknown model"
+    private var attribution = UsageAttribution()
     private var previousCodexUsage: UsageTokens?
     private var previousCodexTotal: Int64?
     private(set) var events: [ModelUsageEvent] = []
@@ -17,12 +18,25 @@ struct ModelUsageParser {
         return formatter
     }()
 
-    init(provider: MenuBarProvider, sessionID: String) {
+    init(provider: MenuBarProvider, sessionID: String, isSubagent: Bool = false) {
         self.provider = provider
         self.sessionID = sessionID
+        attribution = UsageAttribution(sessionID: sessionID, isSubagent: isSubagent)
     }
 
     mutating func consume(_ object: [String: Any], since cutoff: Date, now: Date) {
+        let payload = object["payload"] as? [String: Any] ?? [:]
+        let workspace = payload["workspace"] as? [String: Any] ?? [:]
+        if let path = object["cwd"] as? String ?? object["projectPath"] as? String
+            ?? object["project_path"] as? String ?? payload["cwd"] as? String ?? workspace["cwd"] as? String {
+            attribution.setProject(path: path)
+        }
+        // Claude subagent logs can share their parent's sessionId. Keep their
+        // filename identity so separate agents do not collapse into one row.
+        if provider == .claude && !attribution.isSubagent,
+           let id = object["sessionId"] as? String ?? object["session_id"] as? String {
+            sessionID = id
+        }
         switch provider {
         case .codex: consumeCodex(object, cutoff: cutoff, now: now)
         case .claude: consumeClaude(object, cutoff: cutoff, now: now)
@@ -33,7 +47,10 @@ struct ModelUsageParser {
     private mutating func consumeCodex(_ object: [String: Any], cutoff: Date, now: Date) {
         guard let payload = object["payload"] as? [String: Any] else { return }
         if object["type"] as? String == "session_meta" {
-            sessionID = payload["id"] as? String ?? sessionID
+            sessionID = payload["id"] as? String ?? payload["session_id"] as? String ?? sessionID
+            if payload["parent_session_id"] as? String != nil || payload["parentSessionId"] as? String != nil {
+                attribution.isSubagent = true
+            }
         }
         if object["type"] as? String == "turn_context" {
             model = safeModel(payload["model"] as? String)
@@ -87,6 +104,7 @@ struct ModelUsageParser {
               let date = date(object["timestamp"]), date >= cutoff, date <= now
         else { return }
         let session = params["sessionId"] as? String ?? sessionID
+        sessionID = session
         let turn = update["prompt_id"] as? String ?? String(date.timeIntervalSince1970)
         let models = usage["modelUsage"] as? [String: [String: Any]] ?? ["Unknown model": usage]
         for (name, value) in models {
@@ -102,7 +120,8 @@ struct ModelUsageParser {
 
     private mutating func append(id: String, model: String, date: Date, tokens: UsageTokens) {
         guard tokens.total > 0 else { return }
-        events.append(ModelUsageEvent(id: id, model: model, date: date, tokens: tokens))
+        attribution.sessionID = sessionID
+        events.append(ModelUsageEvent(id: id, model: model, date: date, tokens: tokens, attribution: attribution))
     }
 
     private func codexTokens(_ usage: [String: Any]) -> UsageTokens {

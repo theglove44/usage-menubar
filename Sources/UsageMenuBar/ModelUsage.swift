@@ -48,6 +48,7 @@ struct ModelUsageEvent: Sendable {
     let model: String
     let date: Date
     var tokens: UsageTokens
+    var attribution = UsageAttribution()
 }
 
 struct ModelUsageRow: Identifiable {
@@ -66,20 +67,27 @@ struct ModelUsageReport: Sendable {
 
     func rows(since start: Date, until end: Date) -> [ModelUsageRow] {
         var totals: [String: UsageTokens] = [:]
+        for event in uniqueEvents(since: start, until: end) {
+            totals[event.model, default: UsageTokens()] = totals[event.model, default: UsageTokens()] + event.tokens
+        }
+        return totals.map { ModelUsageRow(model: $0.key, tokens: $0.value) }
+            .sorted { $0.tokens.total == $1.tokens.total ? $0.model < $1.model : $0.tokens.total > $1.tokens.total }
+    }
+
+    func uniqueEvents(since start: Date, until end: Date) -> [ModelUsageEvent] {
         // Copies of a session can exist in multiple configured roots or archives.
         // Streaming Claude messages may repeat the same request with fuller usage.
         var unique: [String: ModelUsageEvent] = [:]
         for event in events where event.date >= start && event.date <= end {
             if var previous = unique[event.id] {
                 previous.tokens = previous.tokens.mergedMaximum(event.tokens)
+                if previous.attribution.projectID == nil && event.attribution.projectID != nil {
+                    previous.attribution = event.attribution
+                }
                 unique[event.id] = previous
             } else { unique[event.id] = event }
         }
-        for event in unique.values {
-            totals[event.model, default: UsageTokens()] = totals[event.model, default: UsageTokens()] + event.tokens
-        }
-        return totals.map { ModelUsageRow(model: $0.key, tokens: $0.value) }
-            .sorted { $0.tokens.total == $1.tokens.total ? $0.model < $1.model : $0.tokens.total > $1.tokens.total }
+        return unique.values.sorted { $0.id < $1.id }
     }
 }
 

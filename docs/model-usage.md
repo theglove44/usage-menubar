@@ -4,6 +4,26 @@ Click a provider card to see recorded local token usage by model. This answers
 “what would these recorded tokens cost at the listed API rates?” The quota cards
 still describe subscription allowance; they are a different measurement.
 
+## Project and session breakdowns
+
+Choose **Models**, **Projects** or **Sessions** below the time-period control.
+The total at the top stays the same across all three views. Project and session
+rows are sorted by estimated API-equivalent cost, then token count; requests
+with unknown prices remain in token totals and show **Price unavailable**.
+Mixed rows say **Cost includes priced models only**. Expand a row to see its
+models and their cost subtotals.
+
+Projects use the working directory recorded in the transcript. Its basename is
+shown, and its normalised full path is hashed before entering the report.
+Different folders with the same basename stay separate; a short folder hash
+distinguishes their rows. Missing metadata appears as **Unknown project**.
+Session labels use a short ID rather than prompt text. Claude subagent files
+remain separate from the parent session even when they share a session ID;
+their tokens are included in project totals once. These views describe local
+recorded history, not active sessions or exact shares of subscription quota.
+Session identity and project metadata depend on the source format; where a
+format omits them the app keeps the usage visible without guessing.
+
 ## Controls
 
 - Settings saves provider enablement, menu-bar selection and runway visibility.
@@ -21,8 +41,9 @@ still describe subscription allowance; they are a different measurement.
 ## Local data and counting
 
 `ModelUsageScanner` streams JSONL files on its actor, away from the main UI thread.
-Only safe model identifiers, record identities, timestamps and token counts enter
-the usage state. No message content is persisted, logged or sent over a network.
+Only model identifiers, record/session identities, compact project names,
+hashed project identities, timestamps and token counts enter the usage state.
+No message content is persisted, logged or sent over a network.
 Changed files are reparsed; unchanged file results are cached in memory for the
 lifetime of the dropdown, including navigation between provider details. No
 database or new dependency is required. Leaving a detail screen cancels its
@@ -84,5 +105,8 @@ then rebuilding. No account or payment API is used for this feature.
 Run `./scripts/test.sh --disable-sandbox`, then `./rebuild.sh`. The fixture tests
 cover saved preferences, all-disabled recovery, disabled-Claude request gating,
 model changes, repeated records, caching categories, counter resets, unknown
-prices, time periods and malformed/changed files. Live UI checks should exercise
-Settings, provider cards, period selection, refresh and Back after installation.
+prices, time periods and malformed/changed files. Breakdown tests verify that
+group totals reconcile after deduplication, unknown prices stay visible,
+same-name folders stay separate and Claude subagents retain distinct identities.
+Live UI checks should exercise Settings, provider cards, grouping and period
+selection, expanded model details, refresh and Back after installation.

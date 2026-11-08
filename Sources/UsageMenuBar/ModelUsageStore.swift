@@ -73,7 +73,8 @@ actor ModelUsageScanner {
             return report
         }
         defer { try? handle.close() }
-        var parser = ModelUsageParser(provider: provider, sessionID: url.deletingPathExtension().lastPathComponent)
+        var parser = ModelUsageParser(provider: provider, sessionID: url.deletingPathExtension().lastPathComponent,
+                                      isSubagent: url.pathComponents.contains("subagents"))
         var buffer = Data()
         var droppingLongLine = false
         var incomplete = false

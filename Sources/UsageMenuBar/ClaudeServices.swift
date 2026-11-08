@@ -77,6 +77,10 @@ enum ClaudeCredentialReader {
            let data = item as? Data {
             return data
         }
+        // Claude Code can create an apple-tool-only partition even when the
+        // visible application ACL allows everyone. Apple’s security tool can
+        // read that item; only use it after checking its non-interactive access.
+        if let data = ClaudeKeychainHelper.read() { return data }
         return FileManager.default.contents(atPath: legacyPath)
     }
 
